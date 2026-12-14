@@ -30,7 +30,11 @@ for source, dest in json.loads(out).items():
     except BaseException as e:
         if not isinstance(e, OSError) or e.errno != errno.EEXIST:
             if os.name == 'nt':
-                print('Please enable Developer Mode to support soft link '
-                      'without Administrator permission')
+                # No symlink privilege (Developer Mode off): skip the
+                # qemu-bundle tree; run QEMU from "make install" instead.
+                print('warning: cannot create symlinks; skipping qemu-bundle '
+                      '(enable Developer Mode, or use make install)',
+                      file=sys.stderr)
+                sys.exit(0)
             print(f'error making symbolic link {dest}', file=sys.stderr)
             raise e

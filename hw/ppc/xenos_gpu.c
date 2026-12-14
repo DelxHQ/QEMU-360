@@ -34,6 +34,20 @@
 #include "xenos_gpu.h"
 #include "xenos_metal.h"
 #include "xenos_capture.h"
+
+#ifndef CONFIG_DARWIN
+/* No Metal: the X360_CTL switches exist but change nothing. */
+unsigned xenos_metal_framelog;
+int xenos_metal_vsconc = 1;
+unsigned xenos_metal_swlog;
+int xenos_metal_hostrt_live = 1;
+__thread bool xenos_metal_on_cp_thread;
+int xenos_metal_decode_all = -1;
+uint32_t xenos_metal_skip_ps;
+char xenos_metal_defs[128];
+int xenos_metal_prof;
+unsigned xenos_metal_defs_gen;
+#endif
 #include <math.h>
 
 #define R(i)        (g->regs[(i)])
@@ -1891,7 +1905,7 @@ static void flush_jobs(void)
 
 static void pool_start(void)
 {
-    long cpus = sysconf(_SC_NPROCESSORS_ONLN);
+    long cpus = g_get_num_processors();
     const char *e = getenv("X360_GPU_THREADS");
 
     pool.n = e ? atoi(e) : (int)MIN(MAX(cpus - 2, 0), XENOS_MAX_WORKERS);

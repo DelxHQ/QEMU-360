@@ -41,18 +41,6 @@ void xenos_metal_flush(void);
 bool xenos_metal_mem_write(uint32_t addr, uint32_t le_value);
 void xenos_metal_stats(char *buf, size_t len);
 void xenos_metal_counters(uint64_t c[5]);
-extern int xenos_metal_decode_all;
-extern int xenos_metal_hostrt_live;
-extern uint32_t xenos_metal_skip_ps;
-/* runtime shader defines (X360_CTL defs=), bumped gen = new pipelines */
-extern char xenos_metal_defs[128];
-extern int xenos_metal_prof;     /* X360_CTL prof=1: per-draw GPU times */
-/* set on the command processor thread (deferred completion callbacks) */
-extern __thread bool xenos_metal_on_cp_thread;
-extern unsigned xenos_metal_defs_gen;
-extern unsigned xenos_metal_framelog;
-extern unsigned xenos_metal_swlog;
-extern int xenos_metal_vsconc;       /* X360_CTL vsconc=0|1 */
 #else
 static inline bool xenos_metal_init(XenosGPU *g, void *ram, size_t ram_size)
 {
@@ -89,5 +77,19 @@ static inline void xenos_metal_counters(uint64_t c[5])
     memset(c, 0, 5 * sizeof(*c));
 }
 #endif
+
+/* Runtime switches (X360_CTL); defined in xenos_gpu.c without Metal. */
+extern int xenos_metal_decode_all;
+extern int xenos_metal_hostrt_live;
+extern uint32_t xenos_metal_skip_ps;
+/* runtime shader defines (X360_CTL defs=), bumped gen = new pipelines */
+extern char xenos_metal_defs[128];
+extern int xenos_metal_prof;     /* X360_CTL prof=1: per-draw GPU times */
+/* set on the command processor thread (deferred completion callbacks) */
+extern __thread bool xenos_metal_on_cp_thread;
+extern unsigned xenos_metal_defs_gen;
+extern unsigned xenos_metal_framelog;
+extern unsigned xenos_metal_swlog;
+extern int xenos_metal_vsconc;       /* X360_CTL vsconc=0|1 */
 
 #endif

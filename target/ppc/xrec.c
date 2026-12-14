@@ -4402,9 +4402,15 @@ static uint64_t *xpt_ensure1(CPUState *cpu, int midx)
         return NULL;
     }
     d = g_new0(XrecPT, 1);
+#ifdef _WIN32
+    d->t = VirtualAlloc(NULL, 2 * XPT_N * sizeof(uint64_t),
+                        MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (!d->t) {
+#else
     d->t = mmap(NULL, 2 * XPT_N * sizeof(uint64_t), PROT_READ | PROT_WRITE,
                 MAP_PRIVATE | MAP_ANON, -1, 0);
     if (d->t == MAP_FAILED) {
+#endif
         g_free(d);
         return NULL;
     }
@@ -4440,8 +4446,11 @@ static void xh_fill(CPUState *cpu, int midx, uint64_t page, uintptr_t addend,
     qatomic_inc(&xrec_pt_fills);
 }
 
+#ifdef _WIN32
+#define backtrace(bt, n) CaptureStackBackTrace(0, (n), (bt), NULL)
+#else
 #include <execinfo.h>
-#include <dlfcn.h>
+#endif
 /* X360_XREC_FLUSHLOG=1: who does full table flushes (top call chains / 5 s) */
 static void flushlog(CPUState *cpu, int midx)
 {
@@ -4513,10 +4522,14 @@ static void xh_flush(CPUState *cpu, int midx)
     }
     if (d->overflow) {
         /* fresh zero pages */
+#ifdef _WIN32
+        memset(d->t, 0, 2 * XPT_N * sizeof(uint64_t));
+#else
         void *p = mmap(d->t, 2 * XPT_N * sizeof(uint64_t),
                        PROT_READ | PROT_WRITE,
                        MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
         assert(p == d->t);
+#endif
     } else {
         for (uint32_t k = 0; k < d->n; k++) {
             qatomic_set(&d->t[d->list[k]], 0);
