@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Build qemu-system-ppc64 for macOS on Apple silicon and, optionally,
-# publish it as a GitHub release.  Run it by hand from the Actions tab
-# ("Run workflow"), giving the version to release, e.g. v0.1.0.
+# publish it as a GitHub release (or add it to an existing one).  Run it
+# by hand from the Actions tab ("Run workflow"), giving the version to
+# release, e.g. v0.1.0.
 
 name: Build macOS arm64
 
@@ -41,20 +42,12 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Check the version
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           case "$VERSION" in
           v[0-9]*) ;;
           *) echo "::error::version must look like v1.2.3, got '$VERSION'"
              exit 1 ;;
           esac
-          if [ "${{ inputs.release }}" = true ] &&
-             gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" \
-                 >/dev/null 2>&1; then
-              echo "::error::release $VERSION already exists"
-              exit 1
-          fi
 
       - uses: actions/checkout@v4
 
@@ -103,6 +96,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # the release may already exist (made by "Build Windows x86-64")
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" \
+                  >/dev/null 2>&1; then
+              gh release upload "$VERSION" "$PKG.zip" "$PKG.zip.sha256" \
+                  --repo "$GITHUB_REPOSITORY" --clobber
+              exit 0
+          fi
           cat > notes.md <<NOTES
           qemu-system-ppc64 with the Xbox 360 machine, built for macOS on
           Apple silicon from ${GITHUB_SHA}.

@@ -70,8 +70,9 @@ options are in `docs/system/ppc/xbox360.rst`.
   Windows.
 - The `xrec` recompiler is AArch64 only. On x86-64 it is compiled but
   never used, and the guest runs on TCG.
-- Gamepad input is keyboard only. Host controllers go through macOS's
-  GameController framework.
+- Host gamepads: XInput only (`hw/usb/x360pad-host-win32.c`, added after
+  the first Windows commit and not yet tested on hardware).
+  DirectInput-only pads are not read.
 
 ## Possible next steps, if the user asks
 
@@ -79,8 +80,11 @@ options are in `docs/system/ppc/xbox360.rst`.
   fix any Windows-specific runtime problems. Device logs are enabled with
   env vars such as `X360_SMCLOG=1`; the full list is in the docs.
 - Measure software-renderer speed and tune `X360_GPU_THREADS`.
-- Host gamepad support on Windows, through SDL's game controller API in
-  `hw/usb/dev-x360pad.c`.
+- Measure the vCPU idle sleep on Windows: `HELPER(xenon_pause)` in
+  `target/ppc/misc_helper.c` sleeps in 10 us `nanosleep` slices, which
+  Windows can't do (it rounds to 0 or about 1 ms). `WaitOnAddress` would
+  be the counterpart of the macOS path in `include/qemu/idle-wait.h`.
+- Non-XInput gamepads (DualShock/DualSense) through SDL's gamepad API.
 - A Direct3D/Vulkan renderer to replace Metal. This is a big job.
 - Pull in upstream changes:
   `git remote add upstream https://github.com/Lunarixus/QEMU-360`, then

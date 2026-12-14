@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Build qemu-system-ppc64 for Windows on x86-64 (MSYS2 UCRT64) and,
+# optionally, attach it to a GitHub release.  Run it by hand from the
+# Actions tab ("Run workflow"), giving the version, e.g. v0.1.0.  If the
+# release already exists (made by "Build macOS arm64"), the Windows zip is
+# added to it; otherwise a new release is created.
+
+name: Build Windows x86-64
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (tag name, e.g. v0.1.0)"
+        required: true
+        type: string
+      release:
+        description: "Publish to a GitHub release (off: build only)"
+        required: true
+        default: true
+        type: boolean
+      prerelease:
+        description: "Mark a newly created release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  PKG: QEMU-360-${{ inputs.version }}-windows-x86_64
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Check the version
+        shell: bash
+        run: |
+          case "$VERSION" in
+          v[0-9]*) ;;
+          *) echo "::error::version must look like v1.2.3, got '$VERSION'"
+             exit 1 ;;
+          esac
+
+      - name: Keep long paths working
+        shell: pwsh
+        run: git config --global core.longpaths true
+
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git make diffutils bison flex
+          pacboy: >-
+            toolchain:p python:p python-distlib:p meson:p ninja:p pkgconf:p
+            glib2:p pixman:p SDL2:p libslirp:p zstd:p dtc:p ffmpeg:p
+
+      - name: Configure
+        run: |
+          mkdir build
+          cd build
+          ../configure --target-list=ppc64-softmmu \
+              --prefix="$GITHUB_WORKSPACE/$PKG" \
+              --without-default-features --enable-tcg --enable-tools \
+              --enable-sdl --enable-dsound --audio-drv-list=dsound,sdl \
+              --enable-pixman --enable-slirp \
+              --disable-docs --disable-werror
+
+      - name: Build
+        run: ninja -C build qemu-system-ppc64 qemu-img
+
+      - name: Smoke test
+        run: |
+          build/qemu-system-ppc64 -machine help | grep -w xbox360
+          build/qemu-system-ppc64 -cpu help | grep -w xenon
+
+      - name: Install and bundle DLLs
+        run: |
+          ninja -C build install
+          cd "$GITHUB_WORKSPACE/$PKG"
+          # every UCRT64 DLL the programs link against; SDL2.dll is
+          # sdl2-compat, which loads SDL3.dll at run time
+          for f in *.exe; do ldd "$f"; done | grep -i ucrt64 |
+              awk '{print $3}' | sort -u | xargs -I{} cp -u {} .
+          [ -f /ucrt64/bin/SDL3.dll ] && cp -u /ucrt64/bin/SDL3.dll .
+          cp "$GITHUB_WORKSPACE/contrib/windows/run-xbox360.ps1" .
+          cp "$GITHUB_WORKSPACE/COPYING" .
+          cp "$GITHUB_WORKSPACE/docs/system/ppc/xbox360.rst" README.rst
+
+      - name: Check the bundle runs without MSYS2
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $out = & "$env:GITHUB_WORKSPACE\$env:PKG\qemu-system-ppc64.exe" -machine help
+          if ($LASTEXITCODE -ne 0) { throw "qemu-system-ppc64 failed ($LASTEXITCODE)" }
+          if (-not ($out -match '\bxbox360\b')) { throw 'xbox360 machine missing' }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path $env:PKG -DestinationPath "$env:PKG.zip"
+          $h = (Get-FileHash "$env:PKG.zip" -Algorithm SHA256).Hash.ToLower()
+          "$h  $env:PKG.zip" | Out-File -Encoding ascii "$env:PKG.zip.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PKG }}
+          path: |
+            ${{ env.PKG }}.zip
+            ${{ env.PKG }}.zip.sha256
+
+      - name: Publish to the release
+        if: ${{ inputs.release }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" \
+                  >/dev/null 2>&1; then
+              gh release upload "$VERSION" "$PKG.zip" "$PKG.zip.sha256" \
+                  --repo "$GITHUB_REPOSITORY" --clobber
+              exit 0
+          fi
+          cat > notes.md <<NOTES
+          qemu-system-ppc64 with the Xbox 360 machine, built for Windows on
+          x86-64 from ${GITHUB_SHA}.
+
+          Unzip it and run \`qemu-system-ppc64.exe -M xbox360,...\` (or
+          \`run-xbox360.ps1 -Kernel xell.bin\`); README.rst describes the
+          machine and its options.
+          NOTES
+          flags=""
+          [ "${{ inputs.prerelease }}" = true ] && flags="--prerelease"
+          gh release create "$VERSION" "$PKG.zip" "$PKG.zip.sha256" \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "QEMU-360 $VERSION" --notes-file notes.md \
+              --generate-notes $flags

@@ -1,8 +1,9 @@
 # QEMU-360 on Windows
 
 This branch builds the `xbox360` machine (`qemu-system-ppc64`) on Windows
-(x86-64) with MSYS2's UCRT64 toolchain. Upstream only targets macOS on Apple
-silicon. This branch adds a few small portability fixes and these scripts.
+(x86-64) with MSYS2's UCRT64 toolchain, alongside the macOS build. It
+needs a few small portability fixes, these scripts, a Windows gamepad
+backend and a release workflow.
 
 ## Build
 
@@ -54,8 +55,9 @@ variables are documented in `docs/system/ppc/xbox360.rst`.
   threads.
 - **CPU translation:** the `xrec` recompiler emits AArch64 code, so on an
   x86-64 PC the guest CPU runs on TCG.
-- **Controller:** the emulated pad takes keyboard input only. Host gamepad
-  input uses macOS's GameController framework.
+- **Controller:** the emulated pad reads the first XInput controller and
+  the keyboard. DirectInput-only pads (most DualShock/DualSense setups
+  without Steam Input or DS4Windows) are not read.
 
 ## Changes from upstream
 
@@ -67,3 +69,14 @@ variables are documented in `docs/system/ppc/xbox360.rst`.
 - `scripts/symlink-install-tree.py`: without symlink rights (Developer Mode
   off), it skips the `qemu-bundle` tree instead of failing configure. Run
   from the installed folder instead.
+- `hw/usb/x360pad-host-win32.c`: host gamepad input and rumble through
+  XInput, loaded at run time.
+- `.github/workflows/build-windows.yml`: builds a Windows zip and adds it
+  to a release (the macOS workflow now does the same if the release
+  already exists).
+
+## Prebuilt builds
+
+Run the "Build Windows x86-64" workflow from the Actions tab. It uploads
+`QEMU-360-<version>-windows-x86_64.zip` as a workflow artifact and, if
+"Publish" is ticked, to the GitHub release.

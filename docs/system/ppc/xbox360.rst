@@ -12,10 +12,14 @@ software you need a NAND dump and keys from your own console.
 Supported hosts
 ---------------
 
-The machine is built and tested on macOS on Apple silicon (arm64) only.
-The Xenos GPU renders through Metal; without it, rendering falls back to
-a much slower software renderer.  The ``xrec`` recompiler generates
-AArch64 code and is only available on arm64 hosts.
+The machine is built and tested on macOS on Apple silicon (arm64) and on
+Windows on x86-64 (built with MSYS2's UCRT64 toolchain; see
+``contrib/windows/README.md``).
+
+On macOS the Xenos GPU renders through Metal.  Elsewhere, including
+Windows, it falls back to a much slower software renderer.  The ``xrec``
+recompiler generates AArch64 code and is only available on arm64 hosts;
+on x86-64 the CPU runs on TCG.
 
 Emulated devices
 ----------------
@@ -32,8 +36,8 @@ Emulated devices
   Shading Language (including memory export from shaders), an emulated
   EDRAM, resolves, and display scan-out.
 * A wired Xbox 360 controller (``usb-x360pad``), fed from a game
-  controller connected to the host (any controller macOS supports) or from
-  the keyboard.
+  controller connected to the host (GameController on macOS, XInput on
+  Windows) or from the keyboard.
 
 Machine options
 ---------------
@@ -182,9 +186,14 @@ Controller and keyboard
 -----------------------
 
 A wired Xbox 360 controller is plugged into the first USB port.  Its input
-comes from any game controller macOS supports (Xbox, DualShock,
-DualSense, MFi; USB or Bluetooth, connected before or while QEMU runs), and
-from the keyboard while the window has focus:
+comes from a game controller on the host, connected before or while QEMU
+runs, and from the keyboard while the window has focus.  On macOS that is
+any controller macOS supports (Xbox, DualShock, DualSense, MFi; USB or
+Bluetooth).  On Windows it is the first XInput controller (Xbox 360, Xbox
+One or Series, or one that emulates them); a newly connected controller is
+picked up within a second, and the Guide button works where
+``xinput1_4.dll`` or ``xinput1_3.dll`` is present.  Other hosts take
+keyboard input only:
 
 ======================  ==================
 Key                     Controller
